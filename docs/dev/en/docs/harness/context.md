@@ -303,6 +303,8 @@ The estimator cannot exactly predict every provider's token accounting. When the
 
 Conversation summaries use the dedicated model configured with `CompactionConfig.model(...)`. When none is configured, they use the effective model for the current call, including a `RuntimeContext` model override, or the Agent's configured model when there is no override. This selection applies to both ordinary compaction and overflow recovery with native Thread journaling or the legacy state store.
 
+The configured `summaryPrompt` and `ConversationCompactionStrategy` apply to overflow recovery as well. A strategy that returns the history unchanged propagates the original overflow without calling the summary model; one that returns `Optional.empty()` falls back to standard compaction with the configured prompt.
+
 <span id="letting-the-agent-inspect-its-own-history" />
 
 ## Continue the loop and retain the right state

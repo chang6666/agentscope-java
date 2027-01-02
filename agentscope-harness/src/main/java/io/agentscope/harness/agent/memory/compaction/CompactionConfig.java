@@ -473,6 +473,22 @@ public class CompactionConfig {
         return new CompactionConfig(b);
     }
 
+    /**
+     * Creates a copy that forces a compaction attempt for context-overflow recovery: any
+     * non-empty history qualifies and the recent tail is kept by message count instead of a
+     * budget-derived token estimate. Every other caller policy ({@code strategy}, {@code
+     * summaryPrompt}, {@code model}, {@code truncateArgsConfig}, {@code pruneConfig}, {@code
+     * flushBeforeCompact}, {@code maxImages}) is preserved. Used by {@code
+     * CompactionMiddleware#overflowRecovery()}.
+     */
+    public CompactionConfig withOverflowRecovery(int recoveryKeepMessages) {
+        Builder b = copy();
+        b.triggerMessages = 1;
+        b.keepMessages = recoveryKeepMessages;
+        b.keepTokens = 0;
+        return new CompactionConfig(b);
+    }
+
     public static Builder builder() {
         return new Builder();
     }

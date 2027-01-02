@@ -32,6 +32,7 @@ import io.agentscope.core.agent.AgentBase;
 import io.agentscope.core.agent.AgentRun;
 import io.agentscope.core.agent.RuntimeContext;
 import io.agentscope.core.agent.ThreadKey;
+import io.agentscope.core.agent.test.MockModel;
 import io.agentscope.core.event.AgentEvent;
 import io.agentscope.core.event.AgentResultEvent;
 import io.agentscope.core.event.CustomEvent;
@@ -73,6 +74,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
@@ -186,6 +188,84 @@ class CompactionMiddlewareTest {
                 .verifyComplete();
         assertEquals(2, calls.get());
         assertFalse(state.contextMutable().contains(transientState));
+    }
+
+    @Test
+    void overflowRespectsStrategyThatKeepsHistoryWithoutSummarizingOrRetrying() {
+        var request = input("protected detail" + PAD, "latest request");
+        var state = AgentState.builder().context(request.messages()).build();
+        var ctx = RuntimeContext.builder().agentState(state).build();
+        var summary = new MockModel("summary");
+        var strategyCalls = new AtomicInteger();
+        var config =
+                CompactionConfig.builder()
+                        .strategy(
+                                candidate -> {
+                                    strategyCalls.incrementAndGet();
+                                    assertEquals(request.messages(), candidate.messages());
+                                    return Mono.just(Optional.of(candidate.messages()));
+                                })
+                        .flushBeforeCompact(false)
+                        .build();
+        var recovery = new CompactionMiddleware(null, summary, config).overflowRecovery();
+        var overflow = new IllegalStateException("context_length_exceeded");
+        var attempts = new AtomicInteger();
+
+        StepVerifier.create(
+                        recovery.onReasoning(
+                                agent(),
+                                ctx,
+                                request,
+                                input -> {
+                                    attempts.incrementAndGet();
+                                    return Flux.error(overflow);
+                                }))
+                .expectErrorMatches(error -> error == overflow)
+                .verify();
+
+        assertEquals(1, strategyCalls.get());
+        assertEquals(0, summary.getCallCount());
+        assertEquals(1, attempts.get());
+        assertEquals(request.messages(), state.getContext());
+    }
+
+    @Test
+    void overflowUsesCustomPromptWhenStrategyDefersToStandardCompaction() {
+        var request = input("previous context" + PAD, "latest request");
+        var state = AgentState.builder().context(request.messages()).build();
+        var ctx = RuntimeContext.builder().agentState(state).build();
+        var summary = new MockModel("summary");
+        var config =
+                CompactionConfig.builder()
+                        .strategy(candidate -> Mono.just(Optional.empty()))
+                        .summaryPrompt("Custom summary: {messages}")
+                        .flushBeforeCompact(false)
+                        .build();
+        var recovery = new CompactionMiddleware(null, summary, config).overflowRecovery();
+        var attempts = new AtomicInteger();
+
+        StepVerifier.create(
+                        recovery.onReasoning(
+                                agent(),
+                                ctx,
+                                request,
+                                input -> {
+                                    if (attempts.getAndIncrement() == 0) {
+                                        return Flux.error(
+                                                new IllegalStateException(
+                                                        "context_length_exceeded"));
+                                    }
+                                    assertEquals(
+                                            request.messages().get(1), input.messages().get(1));
+                                    return Flux.empty();
+                                }))
+                .verifyComplete();
+
+        assertEquals(2, attempts.get());
+        assertEquals(1, summary.getCallCount());
+        assertEquals(
+                "Custom summary: Human: previous context" + PAD,
+                summary.getLastMessages().get(0).getTextContent());
     }
 
     @ParameterizedTest

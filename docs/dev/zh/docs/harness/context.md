@@ -346,6 +346,8 @@ Java 按有效对话 token 阈值的比例降低门槛。例如窗口为 100,000
 
 会话摘要优先使用通过 `CompactionConfig.model(...)` 配置的专用模型。未配置时，使用本次调用的有效模型，包括 `RuntimeContext` 中覆盖的模型。没有覆盖时，使用 Agent 配置的模型。普通压缩和溢出恢复遵循相同规则，适用于原生 Thread 日志和旧版 StateStore。
 
+配置的 `summaryPrompt` 和 `ConversationCompactionStrategy` 同样适用于溢出恢复。策略原样返回历史时，不调用摘要模型，原始溢出错误直接返回给调用方；策略返回 `Optional.empty()` 时，回退到标准压缩，并使用已配置的提示词。
+
 <span id="什么时候刷新" />
 
 ## 继续任务：哪些信息会重新读取

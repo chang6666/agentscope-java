@@ -314,14 +314,8 @@ public class CompactionMiddleware implements HarnessRuntimeMiddleware {
                                             new CompactionMiddleware(
                                                     workspaceManager,
                                                     model,
-                                                    CompactionConfig.builder()
-                                                            .triggerMessages(1)
-                                                            .keepMessages(recoveryTailSize(before))
-                                                            .keepTokens(0)
-                                                            .maxImages(config.getMaxImages())
-                                                            .flushBeforeCompact(
-                                                                    config.isFlushBeforeCompact())
-                                                            .build(),
+                                                    config.withOverflowRecovery(
+                                                            recoveryTailSize(before)),
                                                     learnedWindows,
                                                     memoryEnabled,
                                                     flushPrompt,
